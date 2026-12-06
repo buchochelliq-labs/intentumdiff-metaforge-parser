@@ -1,0 +1,148 @@
+version = "1.0"
+
+// Physical tier: the kernel tables from limiara-core
+// crates/limiara-store/migrations/0001_core.sql (and 0004 for roles in use).
+// Postgres. Every tenant-owned table is keyed (tenant_id, …) and protected by
+// row-level security (0009, 0011).
+
+schema "kernel" {
+  tier     = "physical"
+  database = "limiara"
+  platform = "postgres"
+  description = "Tenancy, identity, RBAC, the plugin registry and the event outbox"
+
+  entity "tenants" {
+    description = "One workspace"
+    attribute "id"           { type = uuid; primary_key = true }
+    attribute "display_name" { type = text; nullable = false }
+    attribute "created_at"   { type = timestamptz; nullable = false; default = "now()" }
+  }
+
+  entity "users" {
+    description = "A person who can sign in; may belong to many workspaces"
+    attribute "id"           { type = uuid; primary_key = true }
+    attribute "display_name" { type = text; nullable = false }
+    attribute "created_at"   { type = timestamptz; nullable = false; default = "now()" }
+  }
+
+  entity "external_identities" {
+    description = "An OIDC identity (issuer + subject) linked to a user"
+    attribute "issuer"  { type = text; primary_key = true }
+    attribute "subject" { type = text; primary_key = true }
+    attribute "user_id" { type = uuid; nullable = false; foreign_key = "users.id" }
+  }
+
+  entity "memberships" {
+    description = "A user's membership of a workspace"
+    attribute "tenant_id" { type = uuid; primary_key = true; foreign_key = "tenants.id" }
+    attribute "user_id"   { type = uuid; primary_key = true; foreign_key = "users.id" }
+
+    index "memberships_user_tenant_idx" { columns = ["user_id", "tenant_id"] }
+  }
+
+  entity "roles" {
+    attribute "tenant_id" { type = uuid; primary_key = true; foreign_key = "tenants.id" }
+    attribute "id"        { type = uuid; primary_key = true }
+    attribute "name"      { type = text; nullable = false }
+  }
+
+  entity "permissions" {
+    attribute "id"          { type = text; primary_key = true }
+    attribute "description" { type = text; nullable = false }
+  }
+
+  entity "role_permissions" {
+    attribute "tenant_id"     { type = uuid; primary_key = true }
+    attribute "role_id"       { type = uuid; primary_key = true }
+    attribute "permission_id" { type = text; primary_key = true; foreign_key = "permissions.id" }
+  }
+
+  entity "user_roles" {
+    attribute "tenant_id" { type = uuid; primary_key = true }
+    attribute "user_id"   { type = uuid; primary_key = true }
+    attribute "role_id"   { type = uuid; primary_key = true }
+  }
+
+  entity "plugin_catalogue" {
+    description = "Every plugin the deployment knows about, with its manifest"
+    attribute "plugin_id"       { type = text; primary_key = true }
+    attribute "manifest"        { type = jsonb; nullable = false }
+    attribute "lifecycle_state" { type = text; nullable = false }
+    attribute "created_at"      { type = timestamptz; nullable = false; default = "now()" }
+  }
+
+  entity "tenant_plugin_installations" {
+    description = "Which plugins each workspace has installed, and their state"
+    attribute "tenant_id"   { type = uuid; primary_key = true; foreign_key = "tenants.id" }
+    attribute "plugin_id"   { type = text; primary_key = true; foreign_key = "plugin_catalogue.plugin_id" }
+    attribute "state"       { type = text; nullable = false }
+    attribute "enabled_at"  { type = timestamptz }
+    attribute "disabled_at" { type = timestamptz }
+
+    index "tenant_plugin_state_idx" { columns = ["tenant_id", "state", "plugin_id"] }
+  }
+
+  entity "sessions" {
+    attribute "id"         { type = uuid; primary_key = true }
+    attribute "user_id"    { type = uuid; nullable = false; foreign_key = "users.id" }
+    attribute "expires_at" { type = timestamptz; nullable = false }
+    attribute "revoked_at" { type = timestamptz }
+    attribute "created_at" { type = timestamptz; nullable = false; default = "now()" }
+
+    index "sessions_user_expiry_idx" { columns = ["user_id", "expires_at DESC"]; where = "revoked_at IS NULL" }
+  }
+
+  entity "audit_log" {
+    attribute "id"          { type = uuid; primary_key = true }
+    attribute "tenant_id"   { type = uuid }
+    attribute "actor_id"    { type = uuid }
+    attribute "action"      { type = text; nullable = false }
+    attribute "target"      { type = text; nullable = false }
+    attribute "metadata"    { type = jsonb; nullable = false; default = "'{}'" }
+    attribute "occurred_at" { type = timestamptz; nullable = false; default = "now()" }
+
+    index "audit_log_tenant_time_idx" { columns = ["tenant_id", "occurred_at DESC", "id DESC"] }
+  }
+
+  entity "outbox" {
+    description = "Domain events waiting to be published (transactional outbox, 0007)"
+    attribute "id"           { type = uuid; primary_key = true }
+    attribute "tenant_id"    { type = uuid; nullable = false }
+    attribute "event_type"   { type = text; nullable = false }
+    attribute "envelope"     { type = jsonb; nullable = false }
+    attribute "published_at" { type = timestamptz }
+    attribute "created_at"   { type = timestamptz; nullable = false; default = "now()" }
+
+    index "outbox_unpublished_idx"  { columns = ["published_at", "created_at", "id"]; where = "published_at IS NULL" }
+    index "outbox_tenant_type_idx" { columns = ["tenant_id", "event_type", "created_at DESC"] }
+  }
+}
+
+// Foreign keys, as 0001_core.sql declares them. `user_roles` and
+// `role_permissions.role_id` have none there, so lint reports `user_roles`
+// as an orphan.
+
+relationship "external_identities_user" {
+  from = entity.external_identities.attribute.user_id  to = entity.users  cardinality = many_to_one
+}
+relationship "memberships_tenant" {
+  from = entity.memberships.attribute.tenant_id  to = entity.tenants  cardinality = many_to_one
+}
+relationship "memberships_user" {
+  from = entity.memberships.attribute.user_id  to = entity.users  cardinality = many_to_one
+}
+relationship "roles_tenant" {
+  from = entity.roles.attribute.tenant_id  to = entity.tenants  cardinality = many_to_one
+}
+relationship "role_permissions_permission" {
+  from = entity.role_permissions.attribute.permission_id  to = entity.permissions  cardinality = many_to_one
+}
+relationship "installations_tenant" {
+  from = entity.tenant_plugin_installations.attribute.tenant_id  to = entity.tenants  cardinality = many_to_one
+}
+relationship "installations_plugin" {
+  from = entity.tenant_plugin_installations.attribute.plugin_id  to = entity.plugin_catalogue  cardinality = many_to_one
+}
+relationship "sessions_user" {
+  from = entity.sessions.attribute.user_id  to = entity.users  cardinality = many_to_one
+}

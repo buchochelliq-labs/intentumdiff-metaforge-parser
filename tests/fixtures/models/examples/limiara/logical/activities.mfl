@@ -1,0 +1,101 @@
+version = "1.0"
+
+// Logical tier: plugins/activities/plugin.toml (platform.activities 0.1.0), ADR 0033.
+// Optional dependency on platform.sales: Opportunity in "Related to", Lead in "Who".
+
+plugin "platform.activities" {
+  tier        = "logical"
+  plugin_id   = "platform.activities"
+  version     = "0.1.0"
+  runtime     = "native"
+  description = "Tasks and events about any record, with a Log a call quick action and an Activity timeline"
+
+  crm_object "task" {
+    api_name         = "platform.activities:task"
+    label            = "Task"
+    plural_label     = "Tasks"
+    name_label       = "Subject"
+    key_prefix       = "tsk"
+    sharing_model    = "private"
+    in_navigation    = true
+    timeline_through = ["related_to", "who"]
+    timeline_date    = "due_date"
+    description      = "Something to do, or a call, email or meeting that happened, about a record"
+
+    crm_field "due_date" { type = date; label = "Due date"; indexed = true }
+    crm_field "status" {
+      type = picklist; label = "Status"; required = true; indexed = true
+      option "open"      { label = "Open"; default = true }
+      option "completed" { label = "Completed" }
+    }
+    crm_field "priority" {
+      type = picklist; label = "Priority"; required = true
+      option "high"   { label = "High" }
+      option "normal" { label = "Normal"; default = true }
+      option "low"    { label = "Low" }
+    }
+    crm_field "type" {
+      type = picklist; label = "Type"; required = true
+      option "to_do"   { label = "To do"; default = true }
+      option "call"    { label = "Call" }
+      option "email"   { label = "Email" }
+      option "meeting" { label = "Meeting" }
+      option "other"   { label = "Other" }
+    }
+    crm_field "description" { type = long_text; label = "Description" }
+    crm_field "related_to"  { type = related_to; label = "Related to" }
+    crm_field "who"         { type = related_to; label = "Who" }
+
+    related_action "log_a_call" {
+      field   = "related_to"
+      label   = "Log a call"
+      fields  = ["name", "platform.activities:description"]
+      presets = ["platform.activities:type=call", "platform.activities:status=completed"]
+    }
+  }
+
+  crm_object "event" {
+    api_name         = "platform.activities:event"
+    label            = "Event"
+    plural_label     = "Events"
+    name_label       = "Subject"
+    key_prefix       = "evt"
+    sharing_model    = "private"
+    in_navigation    = true
+    timeline_through = ["related_to", "who"]
+    timeline_date    = "starts_at"
+    description      = "A meeting or appointment about a record"
+
+    crm_field "starts_at"   { type = date_time; label = "Start"; required = true; indexed = true }
+    crm_field "ends_at"     { type = date_time; label = "End" }
+    crm_field "location"    { type = text; label = "Location"; max_length = 255 }
+    crm_field "description" { type = long_text; label = "Description" }
+    crm_field "related_to"  { type = related_to; label = "Related to" }
+    crm_field "who"         { type = related_to; label = "Who" }
+  }
+}
+
+// `related_to` fields are polymorphic (reference_objects = [...]). Today each
+// lists one object, so each is one relationship; more targets will need a
+// relationship per target until `to` accepts a list (gap G7).
+
+relationship "task_related_to" {
+  from = crm_object.task.crm_field.related_to
+  to   = crm_object.opportunity
+  cardinality = many_to_one
+}
+relationship "task_who" {
+  from = crm_object.task.crm_field.who
+  to   = crm_object.lead
+  cardinality = many_to_one
+}
+relationship "event_related_to" {
+  from = crm_object.event.crm_field.related_to
+  to   = crm_object.opportunity
+  cardinality = many_to_one
+}
+relationship "event_who" {
+  from = crm_object.event.crm_field.who
+  to   = crm_object.lead
+  cardinality = many_to_one
+}

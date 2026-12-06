@@ -1,0 +1,38 @@
+version = "1.0"
+
+// Trace links between tiers. `realizes` runs from the more concrete tier to
+// the more abstract one; lint warns if one points the wrong way.
+
+// ─── Logical → conceptual ───────────────────────────────────────────────────
+
+realizes "person_realizes_Person"             { from = crm_object.person        to = concept.Person }
+realizes "organisation_realizes_Organisation" { from = crm_object.organisation  to = concept.Organisation }
+realizes "lead_realizes_Lead"                 { from = crm_object.lead          to = concept.Lead }
+realizes "opportunity_realizes_Opportunity"   { from = crm_object.opportunity   to = concept.Opportunity }
+realizes "task_realizes_Activity"             { from = crm_object.task          to = concept.Activity }
+realizes "event_realizes_Activity"            { from = crm_object.event         to = concept.Activity }
+realizes "contact_role_realizes_contacts" {
+  from = crm_object.opportunity_contact_role  to = concept.Opportunity
+  description = "The opportunity ↔ person many-to-many, as a junction object"
+}
+
+// ─── Physical → conceptual (kernel tables model concepts directly) ──────────
+
+realizes "tenants_realize_Workspace"  { from = entity.tenants      to = concept.Workspace }
+realizes "memberships_realize_Member" { from = entity.memberships  to = concept.Member }
+
+// ─── Physical → logical (the object engine) ─────────────────────────────────
+// Every crm_object is a row in object_definitions and its records are rows
+// in `records`. One trace per object makes the mapping navigable.
+
+realizes "records_realize_person"       { from = entity.records  to = crm_object.person }
+realizes "records_realize_organisation" { from = entity.records  to = crm_object.organisation }
+realizes "records_realize_lead"         { from = entity.records  to = crm_object.lead }
+realizes "records_realize_opportunity"  { from = entity.records  to = crm_object.opportunity }
+realizes "records_realize_task"         { from = entity.records  to = crm_object.task }
+realizes "records_realize_event"        { from = entity.records  to = crm_object.event }
+realizes "records_realize_contact_role" { from = entity.records  to = crm_object.opportunity_contact_role }
+realizes "references_realize_lookups" {
+  from = entity.record_references  to = crm_object.opportunity.crm_field.account
+  description = "Every lookup and related_to value is a record_references row"
+}

@@ -1,0 +1,199 @@
+version = "1.0"
+
+// Physical tier: the object engine, limiara-core
+// crates/limiara-store/migrations/0015_object_engine.sql (ADR 0035).
+//
+// Objects and fields are rows, not tables: every logical crm_object is
+// realized by `records`, with its fields in `records.data` (jsonb) and
+// indexed, unique and lookup values projected into side tables.
+
+schema "object_engine" {
+  tier     = "physical"
+  database = "limiara"
+  platform = "postgres"
+  description = "Metadata-driven objects: definitions, fields, permissions and generic records"
+
+  entity "object_definitions" {
+    description = "One object (standard or custom) in a workspace"
+    attribute "tenant_id"     { type = uuid; primary_key = true; foreign_key = "tenants.id" }
+    attribute "id"            { type = uuid; primary_key = true }
+    attribute "api_name"      { type = text; nullable = false; description = "namespace:name, e.g. platform.sales:lead" }
+    attribute "label"         { type = text; nullable = false }
+    attribute "plural_label"  { type = text; nullable = false }
+    attribute "description"   { type = text }
+    attribute "origin"        { type = text; nullable = false; description = "workspace | plugin" }
+    attribute "owner_plugin"  { type = text }
+    attribute "key_prefix"    { type = text; nullable = false }
+    attribute "name_label"    { type = text; nullable = false; default = "'Name'" }
+    attribute "sharing_model" { type = text; nullable = false; default = "'read_write'" }
+    attribute "searchable"    { type = boolean; nullable = false; default = "true" }
+    attribute "in_navigation" { type = boolean; nullable = false; default = "true" }
+    attribute "status"        { type = text; nullable = false; default = "'active'" }
+    attribute "record_sequence" { type = bigint; nullable = false; default = "0" }
+    attribute "version"       { type = bigint; nullable = false; default = "1" }
+    attribute "created_at"    { type = timestamptz; nullable = false; default = "now()" }
+    attribute "updated_at"    { type = timestamptz; nullable = false; default = "now()" }
+    attribute "deleted_at"    { type = timestamptz }
+
+    constraint "object_definitions_api_name_key"   { type = unique; columns = ["tenant_id", "api_name"] }
+    constraint "object_definitions_key_prefix_key" { type = unique; columns = ["tenant_id", "key_prefix"] }
+    constraint "object_api_name_format"   { type = check; expression = "api_name ~ '^[a-z][a-z0-9_.]*:[a-z][a-z0-9_]{0,62}$'" }
+    constraint "object_key_prefix_format" { type = check; expression = "key_prefix ~ '^[0-9a-z]{3}$'" }
+    constraint "object_sharing_model"     { type = check; expression = "sharing_model IN ('private', 'read', 'read_write')" }
+    // Workspace objects take digit-first prefixes; plugin prefixes start with a letter.
+    constraint "object_prefix_by_origin"  { type = check; expression = "(origin = 'workspace') = (key_prefix ~ '^[0-9]')" }
+  }
+
+  entity "field_definitions" {
+    description = "One field of an object"
+    attribute "tenant_id"           { type = uuid; primary_key = true }
+    attribute "id"                  { type = uuid; primary_key = true }
+    attribute "object_id"           { type = uuid; nullable = false; foreign_key = "object_definitions.id" }
+    attribute "api_name"            { type = text; nullable = false }
+    attribute "label"               { type = text; nullable = false }
+    attribute "description"         { type = text }
+    attribute "field_type"          { type = text; nullable = false }
+    attribute "origin"              { type = text; nullable = false }
+    attribute "required"            { type = boolean; nullable = false; default = "false" }
+    attribute "unique_value"        { type = boolean; nullable = false; default = "false" }
+    attribute "indexed"             { type = boolean; nullable = false; default = "false" }
+    attribute "searchable"          { type = boolean; nullable = false; default = "false" }
+    attribute "max_length"          { type = integer }
+    attribute "scale"               { type = integer }
+    attribute "options"             { type = jsonb; nullable = false; default = "'[]'" }
+    attribute "default_value"       { type = jsonb }
+    attribute "reference_object_id" { type = uuid; foreign_key = "object_definitions.id" }
+    attribute "delete_behaviour"    { type = text }
+    attribute "position"            { type = integer; nullable = false; default = "0" }
+    attribute "status"              { type = text; nullable = false; default = "'active'" }
+    attribute "version"             { type = bigint; nullable = false; default = "1" }
+
+    constraint "field_definitions_api_name_key" { type = unique; columns = ["tenant_id", "object_id", "api_name"] }
+    constraint "field_lookup_has_reference" { type = check; expression = "(field_type = 'lookup') = (reference_object_id IS NOT NULL)" }
+    index "field_definitions_tenant_object_idx" { columns = ["tenant_id", "object_id", "position"] }
+  }
+
+  entity "object_permissions" {
+    description = "What a role may do with an object"
+    attribute "tenant_id"  { type = uuid; primary_key = true }
+    attribute "object_id"  { type = uuid; primary_key = true; foreign_key = "object_definitions.id" }
+    attribute "role_id"    { type = uuid; primary_key = true }
+    attribute "can_read"   { type = boolean; nullable = false; default = "false" }
+    attribute "can_create" { type = boolean; nullable = false; default = "false" }
+    attribute "can_edit"   { type = boolean; nullable = false; default = "false" }
+    attribute "can_delete" { type = boolean; nullable = false; default = "false" }
+    attribute "view_all"   { type = boolean; nullable = false; default = "false" }
+    attribute "modify_all" { type = boolean; nullable = false; default = "false" }
+
+    // Each grant implies the weaker ones.
+    constraint "create_needs_read"  { type = check; expression = "NOT can_create OR can_read" }
+    constraint "edit_needs_read"    { type = check; expression = "NOT can_edit OR can_read" }
+    constraint "delete_needs_edit"  { type = check; expression = "NOT can_delete OR can_edit" }
+    constraint "view_all_needs_read" { type = check; expression = "NOT view_all OR can_read" }
+    constraint "modify_all_needs_view_all" { type = check; expression = "NOT modify_all OR (view_all AND can_delete)" }
+    index "object_permissions_tenant_role_idx" { columns = ["tenant_id", "role_id"] }
+  }
+
+  entity "records" {
+    description = "Every record of every object; field values live in `data`"
+    attribute "tenant_id"      { type = uuid; primary_key = true }
+    attribute "id"             { type = uuid; primary_key = true }
+    attribute "object_id"      { type = uuid; nullable = false; foreign_key = "object_definitions.id" }
+    attribute "public_id"      { type = text; nullable = false; description = "key_prefix + 15 chars" }
+    attribute "name"           { type = text; nullable = false }
+    attribute "name_key"       { type = text; nullable = false }
+    attribute "owner_id"       { type = uuid }
+    attribute "record_type_id" { type = uuid }
+    attribute "data"           { type = jsonb; nullable = false; default = "'{}'" }
+    attribute "version"        { type = bigint; nullable = false; default = "1" }
+    attribute "created_at"     { type = timestamptz; nullable = false; default = "now()" }
+    attribute "updated_at"     { type = timestamptz; nullable = false; default = "now()" }
+    attribute "touched_at"     { type = timestamptz; nullable = false; default = "now()" }
+    attribute "archived_at"    { type = timestamptz }
+    attribute "deleted_at"     { type = timestamptz }
+
+    constraint "records_public_id_key" { type = unique; columns = ["tenant_id", "public_id"] }
+    index "records_tenant_object_name_idx"    { columns = ["tenant_id", "object_id", "name_key", "id"] }
+    index "records_tenant_object_created_idx" { columns = ["tenant_id", "object_id", "created_at", "id"] }
+    index "records_tenant_object_updated_idx" { columns = ["tenant_id", "object_id", "updated_at", "id"] }
+    index "records_tenant_object_owner_idx"   { columns = ["tenant_id", "object_id", "owner_id"] }
+    index "records_tenant_touched_idx"        { columns = ["tenant_id", "touched_at", "id"] }
+    index "records_tenant_deleted_idx"        { columns = ["tenant_id", "object_id", "deleted_at", "id"]; where = "deleted_at IS NOT NULL" }
+  }
+
+  entity "record_index" {
+    description = "Typed projections of indexed field values, for filtering and sorting"
+    attribute "tenant_id"    { type = uuid; nullable = false }
+    attribute "field_id"     { type = uuid; nullable = false }
+    attribute "record_id"    { type = uuid; nullable = false; foreign_key = "records.id" }
+    attribute "text_value"   { type = text }
+    attribute "number_value" { type = "double precision" }
+    attribute "time_value"   { type = timestamptz }
+
+    constraint "record_index_one_value" { type = check; expression = "num_nonnulls(text_value, number_value, time_value) = 1" }
+    index "record_index_text_idx"   { columns = ["tenant_id", "field_id", "text_value", "record_id"];   where = "text_value IS NOT NULL" }
+    index "record_index_number_idx" { columns = ["tenant_id", "field_id", "number_value", "record_id"]; where = "number_value IS NOT NULL" }
+    index "record_index_time_idx"   { columns = ["tenant_id", "field_id", "time_value", "record_id"];   where = "time_value IS NOT NULL" }
+    index "record_index_record_idx" { columns = ["tenant_id", "record_id"] }
+  }
+
+  entity "record_unique" {
+    description = "Enforces unique field values"
+    attribute "tenant_id" { type = uuid; primary_key = true }
+    attribute "field_id"  { type = uuid; primary_key = true }
+    attribute "value_key" { type = text; primary_key = true }
+    attribute "record_id" { type = uuid; nullable = false; foreign_key = "records.id" }
+
+    index "record_unique_record_idx" { columns = ["tenant_id", "record_id"] }
+  }
+
+  entity "record_references" {
+    description = "Lookup and related-to values: one row per (field, record) pointing at the target record"
+    attribute "tenant_id" { type = uuid; primary_key = true }
+    attribute "field_id"  { type = uuid; primary_key = true }
+    attribute "record_id" { type = uuid; primary_key = true; foreign_key = "records.id" }
+    attribute "target_id" { type = uuid; nullable = false; foreign_key = "records.id" }
+
+    index "record_references_target_idx" { columns = ["tenant_id", "target_id", "field_id", "record_id"] }
+  }
+}
+
+// Foreign keys, as 0015_object_engine.sql declares them. Tenant-owned
+// tables use composite keys, so most name both columns.
+
+relationship "object_definitions_tenant" {
+  from = entity.object_definitions.attribute.tenant_id  to = entity.tenants  cardinality = many_to_one
+  on_delete = restrict
+}
+relationship "field_definitions_object" {
+  from = entity.field_definitions.attribute.object_id  to = entity.object_definitions  cardinality = many_to_one
+  columns = ["tenant_id", "object_id"]
+}
+relationship "field_definitions_reference_object" {
+  from = entity.field_definitions.attribute.reference_object_id  to = entity.object_definitions  cardinality = many_to_one
+  columns = ["tenant_id", "reference_object_id"]
+}
+relationship "object_permissions_object" {
+  from = entity.object_permissions.attribute.object_id  to = entity.object_definitions  cardinality = many_to_one
+  columns = ["tenant_id", "object_id"]
+}
+relationship "records_object" {
+  from = entity.records.attribute.object_id  to = entity.object_definitions  cardinality = many_to_one
+  columns = ["tenant_id", "object_id"]
+}
+relationship "record_index_record" {
+  from = entity.record_index.attribute.record_id  to = entity.records  cardinality = many_to_one
+  columns = ["tenant_id", "record_id"]  on_delete = cascade
+}
+relationship "record_unique_record" {
+  from = entity.record_unique.attribute.record_id  to = entity.records  cardinality = many_to_one
+  columns = ["tenant_id", "record_id"]  on_delete = cascade
+}
+relationship "record_references_record" {
+  from = entity.record_references.attribute.record_id  to = entity.records  cardinality = many_to_one
+  columns = ["tenant_id", "record_id"]  on_delete = cascade
+}
+relationship "record_references_target" {
+  from = entity.record_references.attribute.target_id  to = entity.records  cardinality = many_to_one
+  columns = ["tenant_id", "target_id"]
+}

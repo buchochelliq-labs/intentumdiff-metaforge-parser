@@ -1,0 +1,26 @@
+[package]
+name = "tree-sitter-mfl"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "MFL (Metaforge modelling language) grammar for tree-sitter"
+repository = "https://github.com/buchochelliq-labs/intentumdiff-metaforge-parser"
+# Native builds compile src/parser.c. wasm32-wasip2 builds link lib/libtree_sitter_mfl.a,
+# the same convention as the IntentumDiff parser repos, so plugin builds need no wasm C
+# toolchain. Regenerate the archive with scripts/build-wasm-archive.sh.
+build = "build.rs"
+autolib = false
+include = ["bindings/rust/*", "grammar.js", "queries/*", "src/*", "src/tree_sitter/*", "lib/*", "build.rs", "tree-sitter.json"]
+
+[lib]
+name = "tree_sitter_mfl"
+path = "bindings/rust/lib.rs"
+
+[dependencies]
+tree-sitter-language = "0.1"
+
+[build-dependencies]
+cc = "1"
+
+[dev-dependencies]
+tree-sitter = "0.25"

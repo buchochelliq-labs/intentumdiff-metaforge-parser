@@ -1,0 +1,127 @@
+version = "1.0"
+
+// Limiara's metamodel, expressed as Metaforge metatypes.
+//
+// Limiara (buchochelliq-labs/limiara-core) declares its CRM as metadata:
+// plugins list objects and fields in plugin.toml, and the object engine
+// stores every record in one generic table. These metatypes mirror those
+// manifest constructs so the logical tier can be written exactly as the
+// manifests declare it.
+
+// ─── Conceptual tier ────────────────────────────────────────────────────────
+
+metatype "concept" extends "entity" {
+  description = "A business concept in the customer-operations lifecycle"
+  icon        = "lightbulb"
+  color       = "#0EA5E9"
+
+  property "label"  { type = string }
+  // built: exists in limiara-core today; planned: on the roadmap or in an ADR
+  property "status" { type = string }
+}
+
+// ─── Logical tier: plugin manifests ─────────────────────────────────────────
+
+metatype "plugin" extends "domain" {
+  description = "A Limiara plugin (plugins/<name>/plugin.toml); owns objects and reports"
+  icon        = "puzzle"
+  color       = "#10B981"
+
+  property "plugin_id" { type = string; required = true }
+  property "version"   { type = string }
+  property "runtime"   { type = string }   // native | wasm | service
+}
+
+metatype "crm_object" extends "entity" {
+  description = "An object-engine object declared by a plugin ([[objects]])"
+  icon        = "database"
+  color       = "#6366F1"
+  allows      = ["crm_field", "automation", "related_action"]
+
+  property "api_name"      { type = string; required = true }   // platform.sales:lead
+  property "label"         { type = string }
+  property "plural_label"  { type = string }
+  property "name_label"    { type = string }   // label of the standard `name` field
+  property "name_from"     { type = array(string) }
+  property "key_prefix"    { type = string; required = true }   // 3 chars, e.g. "led"
+  property "sharing_model" { type = string }   // private | read | read_write | controlled_by_parent
+  property "path_field"    { type = string }   // picklist shown as a path / board
+  property "track_history" { type = boolean }
+  property "searchable"    { type = boolean }
+  property "in_navigation" { type = boolean }
+  property "dormant"       { type = boolean }
+  property "timeline_through" { type = array(string) }
+  property "timeline_date"    { type = string }
+  property "status"        { type = string }   // built | planned
+  property "adr"           { type = string }
+}
+
+// `type` holds the Limiara field type: text, long_text, email, phone, url,
+// number, currency, percent, boolean, date, date_time, picklist,
+// multi_picklist, lookup, related_to, text_list.
+metatype "crm_field" extends "attribute" {
+  description = "A field of an object-engine object ([[objects.fields]])"
+  icon        = "hash"
+  color       = "#8B5CF6"
+  allows      = ["option"]
+
+  property "label"               { type = string }
+  property "required"            { type = boolean }
+  property "indexed"             { type = boolean }
+  property "searchable"          { type = boolean }
+  property "track_history"       { type = boolean }
+  property "max_length"          { type = number }
+  property "scale"               { type = number }
+  property "data_classification" { type = string }   // personal | internal
+  property "purpose"             { type = string }
+  property "delete_behaviour"    { type = string }   // clear | restrict
+  property "status"              { type = string }   // built | planned
+  property "adr"                 { type = string }
+}
+
+metatype "option" {
+  description = "A picklist option"
+  icon        = "list"
+  color       = "#A78BFA"
+
+  property "label"   { type = string }
+  property "default" { type = boolean }
+  property "outcome" { type = string }   // positive | negative (closes a path)
+  property "weight"  { type = number }   // e.g. a stage's usual probability
+}
+
+metatype "automation" {
+  description = "A starting before-save automation ([[objects.automations]], ADR 0022)"
+  icon        = "zap"
+  color       = "#F59E0B"
+
+  property "description" { type = string }
+  property "trigger"     { type = string }
+  property "condition"   { type = string }
+  property "set_field"   { type = string }
+  property "formula"     { type = string }
+}
+
+metatype "related_action" {
+  description = "A quick action offered on the related record ([[objects.related_actions]])"
+  icon        = "mouse-pointer-click"
+  color       = "#F59E0B"
+
+  property "field"   { type = string }
+  property "label"   { type = string }
+  property "fields"  { type = array(string) }
+  property "presets" { type = array(string) }
+}
+
+metatype "report" {
+  description = "A report a plugin ships ([[reports]], ADR 0027)"
+  icon        = "bar-chart-3"
+  color       = "#F59E0B"
+
+  property "label"        { type = string }
+  property "description"  { type = string }
+  property "query"        { type = string }
+  property "chart"        { type = string }
+  property "label_column" { type = string }
+  property "value_column" { type = string }
+}

@@ -1,0 +1,80 @@
+version = "1.0"
+
+// Logical tier: plugins/contacts/plugin.toml (platform.contacts 0.1.0).
+// People and organisations, on the object engine since ADR 0035.
+
+plugin "platform.contacts" {
+  tier        = "logical"
+  plugin_id   = "platform.contacts"
+  version     = "0.1.0"
+  runtime     = "native"
+  description = "People and organisations"
+
+  crm_object "person" {
+    api_name      = "platform.contacts:person"
+    label         = "Person"
+    plural_label  = "People"
+    name_label    = "Name"
+    name_from     = ["first_name", "last_name"]
+    key_prefix    = "per"
+    sharing_model = "read_write"
+    searchable    = true
+    track_history = true
+    in_navigation = false
+    dormant       = true
+    description   = "A person the workspace keeps in touch with"
+
+    crm_field "first_name" {
+      type = text; label = "First name"; max_length = 120; track_history = true
+      data_classification = "personal"; purpose = "Identify the person"
+    }
+    crm_field "last_name" {
+      type = text; label = "Last name"; required = true; max_length = 120; track_history = true
+      data_classification = "personal"; purpose = "Identify the person"
+    }
+    crm_field "email" {
+      type = email; label = "Email"; max_length = 320; indexed = true; searchable = true
+      data_classification = "personal"; purpose = "Contact the person"
+    }
+    crm_field "telephone" {
+      type = phone; label = "Telephone"; searchable = true
+      data_classification = "personal"; purpose = "Contact the person"
+    }
+    crm_field "organisation" {
+      type = lookup; label = "Organisation"; delete_behaviour = "clear"; track_history = true
+    }
+    crm_field "tags" {
+      type = text_list; label = "Tags"; indexed = true
+    }
+  }
+
+  crm_object "organisation" {
+    api_name      = "platform.contacts:organisation"
+    label         = "Organisation"
+    plural_label  = "Organisations"
+    name_label    = "Name"
+    key_prefix    = "org"
+    sharing_model = "read_write"
+    searchable    = true
+    track_history = true
+    in_navigation = false
+    dormant       = true
+    description   = "A company or other organisation the workspace works with"
+
+    crm_field "email" {
+      type = email; label = "Email"; max_length = 320; indexed = true; searchable = true
+      data_classification = "internal"; purpose = "Contact the organisation"
+    }
+    crm_field "telephone" {
+      type = phone; label = "Telephone"; searchable = true
+      data_classification = "internal"; purpose = "Contact the organisation"
+    }
+  }
+}
+
+relationship "person_organisation" {
+  from = crm_object.person.crm_field.organisation
+  to   = crm_object.organisation
+  cardinality = many_to_one
+  label = "organisation"
+}

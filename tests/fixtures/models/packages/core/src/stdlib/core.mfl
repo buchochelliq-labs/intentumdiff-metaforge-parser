@@ -1,0 +1,190 @@
+// Metaforge stdlib — core metatype definitions.
+// This file is embedded in the binary via include_str!() in metamodel/mod.rs.
+// These are the foundation types. ALL user-defined metatypes must extend
+// (directly or transitively) one of these stdlib types.
+
+// ─── Abstract base hierarchy (Phase 2b) ───────────────────────────────────
+// These types provide the concept map for OpenMetadata interoperability.
+// Abstract types cannot be instantiated directly; extend them to create
+// concrete types. The concrete stdlib types below extend these.
+
+metatype "Referenceable" {
+  abstract    = true
+  description = "Root of all referenceable objects (has a qualified name)"
+  icon        = "circle"
+  color       = "#6B7280"
+
+  property "description" { type = string }
+  property "tags"        { type = array(string) }
+}
+
+metatype "Asset" extends "Referenceable" {
+  abstract    = true
+  description = "A data asset: any named, ownable, discoverable object"
+  icon        = "box"
+  color       = "#6B7280"
+
+  property "owner"      { type = string }
+  property "deprecated" { type = boolean }
+}
+
+metatype "DataSet" extends "Asset" {
+  abstract    = true
+  description = "An asset that holds or represents data (table, collection, file…)"
+  icon        = "table-2"
+  color       = "#6B7280"
+}
+
+metatype "Process" extends "Asset" {
+  abstract    = true
+  description = "An asset that reads, writes, or transforms data (pipeline, job…)"
+  icon        = "play"
+  color       = "#6B7280"
+}
+
+metatype "Container" extends "Asset" {
+  abstract    = true
+  description = "An asset that groups or namespaces other assets (schema, domain, catalog…)"
+  icon        = "layers"
+  color       = "#6B7280"
+}
+
+metatype "Connector" extends "Referenceable" {
+  abstract    = true
+  description = "A directed link between two assets (relationship, lineage…)"
+  icon        = "arrow-right"
+  color       = "#6B7280"
+}
+
+// ─── Node types (render as diagram nodes) ─────────────────────────────────
+
+metatype "entity" extends "DataSet" {
+  description = "A data entity: a table, collection, or document type"
+  icon        = "database"
+  color       = "#6366F1"
+
+  property "domain"  { type = string }
+  property "alias"   { type = string }
+}
+
+metatype "domain" extends "Container" {
+  description = "A business domain grouping related entities"
+  icon        = "folder"
+  color       = "#10B981"
+}
+
+metatype "schema" extends "Container" {
+  description = "A database schema grouping entities"
+  icon        = "layers"
+  color       = "#F59E0B"
+
+  property "database" { type = string }
+  property "platform" { type = string }
+}
+
+metatype "group" extends "Container" {
+  description = "A visual grouping container for entities, domains, and schemas"
+  icon        = "square-dashed"
+  color       = "#8B5CF6"
+  allows      = ["entity", "domain", "schema"]
+}
+
+metatype "catalog" extends "Container" {
+  description = "A top-level data catalog (e.g. Unity Catalog, Glue)"
+  icon        = "book-open"
+  color       = "#3B82F6"
+
+  property "platform" { type = string }
+  property "region"   { type = string }
+}
+
+// ─── Inline / child types (always nested inside a parent) ─────────────────
+
+metatype "attribute" {
+  description = "A field or column on an entity"
+  icon        = "hash"
+  color       = "#8B5CF6"
+
+  property "type"        { type = string;  required = true }
+  property "primary_key" { type = boolean }
+  property "foreign_key" { type = string }
+  property "nullable"    { type = boolean }
+  property "unique"      { type = boolean }
+  property "default"     { type = string }
+  property "description" { type = string }
+  property "tags"        { type = array(string) }
+  property "classify"    { type = string }
+  property "deprecated"  { type = boolean }
+}
+
+metatype "constraint" {
+  description = "A data integrity constraint on an entity"
+  icon        = "lock"
+  color       = "#EF4444"
+
+  property "type"       { type = string; required = true }
+  property "columns"    { type = array(string) }
+  property "expression" { type = string }
+}
+
+metatype "index" {
+  description = "A database index on an entity"
+  icon        = "zap"
+  color       = "#F97316"
+
+  property "columns" { type = array(string); required = true }   // "created_at DESC" sorts descending
+  property "unique"  { type = boolean }
+  property "type"    { type = string }   // access method, e.g. btree | gin (Postgres)
+  property "where"   { type = string }   // partial index predicate (Postgres)
+}
+
+// ─── Edge types (render as diagram edges) ─────────────────────────────────
+
+metatype "relationship" extends "Connector" {
+  description = "A directional connection between two entities"
+  icon        = "arrow-right"
+  color       = "#EC4899"
+
+  property "from"        { type = string; required = true }
+  property "to"          { type = string; required = true }
+  property "cardinality" { type = string; required = true }
+  property "via"         { type = string }
+  property "label"       { type = string }
+  // Composite foreign keys: every column of `from`'s table, and the
+  // matching columns of `to`. Default: the `from` column and `to`'s key.
+  property "columns"     { type = array(string) }
+  property "references"  { type = array(string) }
+  property "on_delete"   { type = string }   // cascade | restrict | set_null | set_default | no_action
+}
+
+// ─── Trace links between modelling tiers ──────────────────────────────────
+// A trace says "these are the same thing at different levels of detail",
+// e.g. a logical object realizing a conceptual entity. It is not a data
+// relationship: it has no cardinality, generates no foreign key, and is
+// ignored by the ER diagram generators and the relationship lint rules.
+
+metatype "trace" extends "Connector" {
+  description = "Links the same concept across modelling tiers (conceptual → logical → physical)"
+  icon        = "git-commit-horizontal"
+  color       = "#94A3B8"
+
+  property "from"        { type = string; required = true }
+  property "to"          { type = string; required = true }
+  property "description" { type = string }
+}
+
+metatype "realizes" extends "trace" {
+  description = "`from` implements `to` at a more concrete tier (e.g. a table realizes a logical object)"
+  icon        = "arrow-up-right"
+  color       = "#94A3B8"
+}
+
+// ─── Classification ────────────────────────────────────────────────────────
+
+metatype "tag" extends "Referenceable" {
+  description = "A reusable classification label"
+  icon        = "tag"
+  color       = "#6B7280"
+
+  property "color" { type = string }
+}

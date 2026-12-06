@@ -1,0 +1,167 @@
+version = "1.0"
+
+// Conceptual tier: Limiara's customer-operations lifecycle.
+//
+//   lead → opportunity → quote → job → visit → asset history → invoice → ongoing service
+//
+// (limiara-core README.md and docs/roadmap/README.md.) `status = "built"`
+// marks concepts limiara-core implements today; the service-operations half
+// of the lifecycle is on the roadmap ("Later — Service operations").
+
+domain "customer_lifecycle" {
+  tier        = "conceptual"
+  description = "The customer-operations lifecycle Limiara is built around"
+
+  concept "Workspace" {
+    label       = "Workspace"
+    status      = "built"
+    description = "A tenant: one customer of Limiara, isolated by row-level security"
+  }
+  concept "Member" {
+    label       = "Workspace member"
+    status      = "built"
+    description = "A person who signs in to a workspace and owns and edits its records"
+  }
+  concept "Organisation" {
+    label       = "Organisation"
+    status      = "built"
+    description = "A company or other organisation the workspace works with (the account)"
+  }
+  concept "Person" {
+    label       = "Person"
+    status      = "built"
+    description = "A person the workspace keeps in touch with (a contact)"
+  }
+  concept "Lead" {
+    label       = "Lead"
+    status      = "built"
+    description = "Someone who may become a customer, before they are qualified"
+  }
+  concept "Opportunity" {
+    label       = "Opportunity"
+    status      = "built"
+    description = "A deal in progress, moving through stages until it is won or lost"
+  }
+  concept "Activity" {
+    label       = "Activity"
+    status      = "built"
+    description = "A task, call, email, meeting or event about a record"
+  }
+  concept "Quote" {
+    label       = "Quote"
+    status      = "planned"
+    description = "A priced offer made to win an opportunity"
+  }
+  concept "Job" {
+    label       = "Job"
+    status      = "planned"
+    description = "Work agreed with the customer, usually from an accepted quote"
+  }
+  concept "Visit" {
+    label       = "Visit"
+    status      = "planned"
+    description = "A scheduled attendance by an engineer to carry out a job"
+  }
+  concept "Asset" {
+    label       = "Asset"
+    status      = "planned"
+    description = "Equipment at a customer site, with its service history"
+  }
+  concept "Invoice" {
+    label       = "Invoice"
+    status      = "planned"
+    description = "A bill for completed work"
+  }
+  concept "ServiceAgreement" {
+    label       = "Service agreement"
+    status      = "planned"
+    description = "Ongoing service: a contract covering assets with planned maintenance"
+  }
+}
+
+// ─── Tenancy ────────────────────────────────────────────────────────────────
+
+relationship "workspace_members" {
+  from = concept.Workspace  to = concept.Member  cardinality = one_to_many
+  label = "has members"
+}
+
+// ─── Customers ──────────────────────────────────────────────────────────────
+
+relationship "person_works_for" {
+  from = concept.Person  to = concept.Organisation  cardinality = many_to_one
+  label = "works for"
+}
+
+// ─── Sales ──────────────────────────────────────────────────────────────────
+
+relationship "lead_becomes_opportunity" {
+  from = concept.Lead  to = concept.Opportunity  cardinality = one_to_one
+  label = "converts to"
+}
+relationship "lead_becomes_person" {
+  from = concept.Lead  to = concept.Person  cardinality = one_to_one
+  label = "converts to"
+}
+relationship "lead_becomes_organisation" {
+  from = concept.Lead  to = concept.Organisation  cardinality = many_to_one
+  label = "converts to"
+}
+relationship "opportunity_account" {
+  from = concept.Opportunity  to = concept.Organisation  cardinality = many_to_one
+  label = "is with"
+}
+relationship "opportunity_contacts" {
+  from = concept.Opportunity  to = concept.Person  cardinality = many_to_many
+  label = "involves (contact roles)"
+}
+
+// ─── Activities ─────────────────────────────────────────────────────────────
+
+relationship "activity_about_opportunity" {
+  from = concept.Activity  to = concept.Opportunity  cardinality = many_to_one
+  label = "is about"
+}
+relationship "activity_with_lead" {
+  from = concept.Activity  to = concept.Lead  cardinality = many_to_one
+  label = "is with"
+}
+
+// ─── Service operations (planned) ───────────────────────────────────────────
+
+relationship "opportunity_quotes" {
+  from = concept.Opportunity  to = concept.Quote  cardinality = one_to_many
+  label = "is priced by"
+}
+relationship "quote_becomes_job" {
+  from = concept.Quote  to = concept.Job  cardinality = one_to_one
+  label = "is accepted as"
+}
+relationship "job_visits" {
+  from = concept.Job  to = concept.Visit  cardinality = one_to_many
+  label = "is carried out in"
+}
+relationship "visit_services_asset" {
+  from = concept.Visit  to = concept.Asset  cardinality = many_to_many
+  label = "services"
+}
+relationship "asset_at_customer" {
+  from = concept.Asset  to = concept.Organisation  cardinality = many_to_one
+  label = "is sited at"
+}
+relationship "job_invoices" {
+  from = concept.Job  to = concept.Invoice  cardinality = one_to_many
+  label = "is billed by"
+}
+relationship "invoice_billed_to" {
+  from = concept.Invoice  to = concept.Organisation  cardinality = many_to_one
+  label = "is billed to"
+}
+relationship "agreement_holder" {
+  from = concept.ServiceAgreement  to = concept.Organisation  cardinality = many_to_one
+  label = "is held by"
+}
+relationship "agreement_covers_assets" {
+  from = concept.ServiceAgreement  to = concept.Asset  cardinality = one_to_many
+  label = "covers"
+}

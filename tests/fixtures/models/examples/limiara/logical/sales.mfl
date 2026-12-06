@@ -1,0 +1,234 @@
+version = "1.0"
+
+// Logical tier: plugins/sales/plugin.toml (platform.sales 0.1.0), ADR 0037.
+//
+// Fields without a `status` are in the manifest today (ADR 0037 slice 2).
+// `status = "planned"` marks what ADR 0037 designs for later slices: lead
+// conversion (slice 5), the opportunity's account (slice 4) and contact
+// roles (slice 6).
+
+plugin "platform.sales" {
+  tier        = "logical"
+  plugin_id   = "platform.sales"
+  version     = "0.1.0"
+  runtime     = "native"
+  description = "Leads and opportunities, with stages on a path and a board (ADR 0037)"
+
+  // ─── Lead ─────────────────────────────────────────────────────────────────
+
+  crm_object "lead" {
+    api_name      = "platform.sales:lead"
+    label         = "Lead"
+    plural_label  = "Leads"
+    name_label    = "Name"
+    key_prefix    = "led"
+    sharing_model = "private"
+    track_history = true
+    in_navigation = true
+    path_field    = "status"
+    description   = "Someone who may become a customer, before they are qualified"
+
+    crm_field "status" {
+      type = picklist; label = "Status"; required = true; indexed = true; track_history = true
+      option "new"         { label = "New"; default = true }
+      option "working"     { label = "Working" }
+      option "nurturing"   { label = "Nurturing" }
+      option "qualified"   { label = "Qualified"; outcome = "positive" }
+      option "unqualified" { label = "Unqualified"; outcome = "negative" }
+    }
+    crm_field "company" { type = text;  label = "Company"; max_length = 255; searchable = true }
+    crm_field "title"   { type = text;  label = "Title";   max_length = 128 }
+    crm_field "email"   { type = email; label = "Email";   searchable = true }
+    crm_field "phone"   { type = phone; label = "Phone" }
+    crm_field "website" { type = url;   label = "Website" }
+    crm_field "source" {
+      type = picklist; label = "Lead source"; indexed = true
+      option "web"      { label = "Web" }
+      option "referral" { label = "Referral" }
+      option "event"    { label = "Event" }
+      option "partner"  { label = "Partner" }
+      option "other"    { label = "Other" }
+    }
+    crm_field "rating" {
+      type = picklist; label = "Rating"
+      option "hot"  { label = "Hot" }
+      option "warm" { label = "Warm" }
+      option "cold" { label = "Cold" }
+    }
+    crm_field "description" { type = long_text; label = "Description" }
+
+    // ADR 0037 §6: a lead is a person, and conversion (§4) records its results.
+    crm_field "first_name"  { type = text; label = "First name"; status = "planned"; adr = "0037" }
+    crm_field "last_name"   { type = text; label = "Last name"; required = true; status = "planned"; adr = "0037" }
+    crm_field "converted_at" { type = date_time; label = "Converted"; status = "planned"; adr = "0037" }
+    crm_field "converted_account"     { type = lookup; label = "Converted account"; status = "planned"; adr = "0037" }
+    crm_field "converted_contact"     { type = lookup; label = "Converted contact"; status = "planned"; adr = "0037" }
+    crm_field "converted_opportunity" { type = lookup; label = "Converted opportunity"; status = "planned"; adr = "0037" }
+  }
+
+  // ─── Opportunity ──────────────────────────────────────────────────────────
+
+  crm_object "opportunity" {
+    api_name      = "platform.sales:opportunity"
+    label         = "Opportunity"
+    plural_label  = "Opportunities"
+    name_label    = "Opportunity name"
+    key_prefix    = "opp"
+    sharing_model = "private"
+    track_history = true
+    in_navigation = true
+    path_field    = "stage"
+    description   = "A deal in progress, moving through stages until it is won or lost"
+
+    // Each stage's weight is its usual probability of closing (ADR 0037 §1).
+    crm_field "stage" {
+      type = picklist; label = "Stage"; required = true; indexed = true; track_history = true
+      option "prospecting"    { label = "Prospecting"; default = true; weight = 10 }
+      option "qualification"  { label = "Qualification"; weight = 20 }
+      option "needs_analysis" { label = "Needs analysis"; weight = 40 }
+      option "proposal"       { label = "Proposal"; weight = 60 }
+      option "negotiation"    { label = "Negotiation"; weight = 80 }
+      option "closed_won"     { label = "Closed won"; outcome = "positive"; weight = 100 }
+      option "closed_lost"    { label = "Closed lost"; outcome = "negative"; weight = 0 }
+    }
+    crm_field "amount" {
+      type = currency; label = "Amount"; scale = 2; indexed = true; track_history = true
+    }
+    crm_field "close_date" {
+      type = date; label = "Close date"; required = true; indexed = true; track_history = true
+    }
+    crm_field "probability" { type = percent; label = "Probability"; scale = 0 }
+    crm_field "forecast_category" {
+      type = picklist; label = "Forecast category"; indexed = true
+      option "pipeline"  { label = "Pipeline"; default = true }
+      option "best_case" { label = "Best case" }
+      option "commit"    { label = "Commit" }
+      option "closed"    { label = "Closed" }
+      option "omitted"   { label = "Omitted" }
+    }
+    crm_field "next_step" { type = text; label = "Next step"; max_length = 255 }
+    crm_field "lead_source" {
+      type = picklist; label = "Lead source"; indexed = true
+      option "web"      { label = "Web" }
+      option "referral" { label = "Referral" }
+      option "event"    { label = "Event" }
+      option "partner"  { label = "Partner" }
+      option "other"    { label = "Other" }
+    }
+    crm_field "loss_reason" {
+      type = picklist; label = "Loss reason"
+      option "price"       { label = "Price" }
+      option "competitor"  { label = "Lost to a competitor" }
+      option "no_decision" { label = "No decision" }
+      option "timing"      { label = "Timing" }
+      option "other"       { label = "Other" }
+    }
+    crm_field "description" { type = long_text; label = "Description" }
+
+    // ADR 0037 §6, slice 4: the account a deal is with.
+    crm_field "account" { type = lookup; label = "Account"; status = "planned"; adr = "0037" }
+
+    automation "probability_from_stage" {
+      description = "Sets the probability to the stage's weight when the stage changes, unless the same save changes it"
+      trigger     = "create_or_update"
+      condition   = "IF(ISNEW(), ISBLANK(platform.sales:probability), ISCHANGED(platform.sales:stage) && !ISCHANGED(platform.sales:probability))"
+      set_field   = "probability"
+      formula     = "PICKLISTWEIGHT(platform.sales:stage)"
+    }
+  }
+
+  // ─── Opportunity contact role (planned, ADR 0037 §6 slice 6) ──────────────
+
+  crm_object "opportunity_contact_role" {
+    api_name      = "platform.sales:opportunity_contact_role"
+    label         = "Opportunity contact role"
+    plural_label  = "Opportunity contact roles"
+    key_prefix    = "ocr"
+    sharing_model = "controlled_by_parent"
+    status        = "planned"
+    adr           = "0037"
+    description   = "A person involved in a deal, and their part in it"
+
+    crm_field "opportunity" { type = lookup; label = "Opportunity"; required = true; description = "Master-detail to Opportunity" }
+    crm_field "contact"     { type = lookup; label = "Contact"; required = true }
+    crm_field "role" {
+      type = picklist; label = "Role"
+      option "decision_maker"  { label = "Decision maker" }
+      option "economic_buyer"  { label = "Economic buyer" }
+      option "evaluator"       { label = "Evaluator" }
+      option "influencer"      { label = "Influencer" }
+      option "technical_buyer" { label = "Technical buyer" }
+      option "business_user"   { label = "Business user" }
+      option "other"           { label = "Other" }
+    }
+    crm_field "primary" { type = boolean; label = "Primary"; description = "At most one per opportunity (ADR 0037 §9)" }
+  }
+
+  // ─── Reports ──────────────────────────────────────────────────────────────
+
+  report "open_pipeline_by_stage" {
+    label        = "Open pipeline by stage"
+    description  = "The amount and number of open opportunities in each stage"
+    query        = "SELECT platform.sales:stage, SUM(platform.sales:amount) amount, COUNT() opportunities FROM platform.sales:opportunity WHERE platform.sales:stage NOT IN ('closed_won', 'closed_lost') GROUP BY platform.sales:stage"
+    chart        = "bar"
+    label_column = "platform.sales:stage"
+    value_column = "amount"
+  }
+  report "open_pipeline_by_forecast_category" {
+    label        = "Open pipeline by forecast category"
+    description  = "The amount of open opportunities in each forecast category"
+    query        = "SELECT platform.sales:forecast_category, SUM(platform.sales:amount) amount FROM platform.sales:opportunity WHERE platform.sales:stage NOT IN ('closed_won', 'closed_lost') GROUP BY platform.sales:forecast_category"
+    chart        = "bar"
+    label_column = "platform.sales:forecast_category"
+    value_column = "amount"
+  }
+  report "won_this_year" {
+    label        = "Won this year"
+    description  = "The amount of opportunities closed won with a close date this year"
+    query        = "SELECT SUM(platform.sales:amount) amount FROM platform.sales:opportunity WHERE platform.sales:stage = 'closed_won' AND platform.sales:close_date = THIS_YEAR"
+    chart        = "metric"
+    value_column = "amount"
+  }
+  report "leads_by_source" {
+    label        = "Leads by source"
+    description  = "How many leads came from each source"
+    query        = "SELECT platform.sales:source, COUNT() leads FROM platform.sales:lead GROUP BY platform.sales:source"
+    chart        = "pie"
+    label_column = "platform.sales:source"
+    value_column = "leads"
+  }
+}
+
+// ─── Lookups (all planned: they arrive with Contacts on the engine) ────────
+
+relationship "opportunity_account_lookup" {
+  from = crm_object.opportunity.crm_field.account
+  to   = crm_object.organisation
+  cardinality = many_to_one
+}
+relationship "lead_converted_account" {
+  from = crm_object.lead.crm_field.converted_account
+  to   = crm_object.organisation
+  cardinality = many_to_one
+}
+relationship "lead_converted_contact" {
+  from = crm_object.lead.crm_field.converted_contact
+  to   = crm_object.person
+  cardinality = many_to_one
+}
+relationship "lead_converted_opportunity" {
+  from = crm_object.lead.crm_field.converted_opportunity
+  to   = crm_object.opportunity
+  cardinality = one_to_one
+}
+relationship "contact_role_opportunity" {
+  from = crm_object.opportunity_contact_role.crm_field.opportunity
+  to   = crm_object.opportunity
+  cardinality = many_to_one
+  label = "master-detail"
+}
+relationship "contact_role_contact" {
+  from = crm_object.opportunity_contact_role.crm_field.contact
+  to   = crm_object.person
+  cardinality = many_to_one
+}
