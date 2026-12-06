@@ -1,0 +1,26 @@
+version = "1.0"
+
+// Metatypes extend the stdlib; keys may be reserved words.
+metatype "data_product" extends "entity" {
+  description = "A dataset published for others"
+  property "sla" { type = string  required = false }
+  property "version" { type = string }
+}
+
+metatype "plugin" extends "container" {
+  property "null_count" { type = integer  default = null }
+}
+
+data_product "orders_daily" {
+  sla = "24h"
+  version = "0.1.0"
+  owner = "data-platform"
+}
+
+plugin "platform.sales" {
+  version = "1.2.0"
+  enabled = true
+  null_count = -1
+  ratio = 0.75
+  big = 1_000_000
+}

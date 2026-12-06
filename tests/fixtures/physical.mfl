@@ -1,0 +1,19 @@
+version = "1.0"
+
+/* Physical tier: one schema, tables, columns, constraints and indexes. */
+schema "kernel" {
+  table "tenants" {
+    description = "One workspace"
+    column "id" { type = uuid  primary_key = true }
+    column "display_name" { type = text  nullable = false }
+    column "region" { type = text  nullable = false  default = "eu" }
+    column "created_at" { type = timestamptz  default = "now()" }
+  }
+  table "users" {
+    column "id" { type = uuid  primary_key = true }
+    column "tenant_id" { type = uuid  foreign_key = tenants.id }
+    column "email" { type = varchar(512) }
+    index "users_tenant_idx" { columns = ["tenant_id", "email"]  unique = true }
+    constraint "email_not_blank" { check = "email <> ''" }
+  }
+}

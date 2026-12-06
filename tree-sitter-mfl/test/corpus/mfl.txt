@@ -1,0 +1,168 @@
+================================================================================
+Version statement
+================================================================================
+
+version = "1.0"
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (version_statement
+    (string
+      (string_content))))
+
+================================================================================
+Metatype with properties
+================================================================================
+
+metatype "plugin" extends "entity" {
+  property "version" { type = string; required = true }
+  icon = "box"
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (metatype_definition
+    (string
+      (string_content))
+    (string
+      (string_content))
+    (property_definition
+      (string
+        (string_content))
+      (assignment
+        (property_key
+          (identifier))
+        (type_expression
+          (identifier)))
+      (assignment
+        (property_key
+          (identifier))
+        (boolean)))
+    (assignment
+      (property_key
+        (identifier))
+      (string
+        (string_content)))))
+
+================================================================================
+Nested blocks and values
+================================================================================
+
+entity "Order" {
+  tier = physical
+  tags = ["pii", "core"]
+  attribute "amount" { type = decimal(10, 2) default = 0 }
+  relationship "order_customer" { from = attribute.Order.customer_id on_delete = cascade }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (block
+    (identifier)
+    (string
+      (string_content))
+    (assignment
+      (property_key
+        (identifier))
+      (type_expression
+        (identifier)))
+    (assignment
+      (property_key
+        (identifier))
+      (array
+        (string
+          (string_content))
+        (string
+          (string_content))))
+    (block
+      (identifier)
+      (string
+        (string_content))
+      (assignment
+        (property_key
+          (identifier))
+        (type_expression
+          (identifier)
+          (type_arguments
+            (number)
+            (number))))
+      (assignment
+        (property_key
+          (identifier))
+        (number)))
+    (block
+      (identifier)
+      (string
+        (string_content))
+      (assignment
+        (property_key
+          (identifier))
+        (path_reference
+          (identifier)
+          (identifier)
+          (identifier)))
+      (assignment
+        (property_key
+          (identifier))
+        (type_expression
+          (identifier))))))
+
+================================================================================
+Reserved words as keys
+================================================================================
+
+plugin "p" { version = "0.1.0" null_count = 3 extends_note = "x" v = null }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (block
+    (identifier)
+    (string
+      (string_content))
+    (assignment
+      (property_key)
+      (string
+        (string_content)))
+    (assignment
+      (property_key
+        (identifier))
+      (number))
+    (assignment
+      (property_key
+        (identifier))
+      (string
+        (string_content)))
+    (assignment
+      (property_key
+        (identifier))
+      (null))))
+
+================================================================================
+Comments and escapes
+================================================================================
+
+// line
+entity "E" { /* block */ s = "a \"q\" é" }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (comment)
+  (block
+    (identifier)
+    (string
+      (string_content))
+    (comment)
+    (assignment
+      (property_key
+        (identifier))
+      (string
+        (string_content)
+        (escape_sequence)
+        (string_content)
+        (escape_sequence)
+        (string_content)))))

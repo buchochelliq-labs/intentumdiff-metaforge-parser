@@ -1,0 +1,15 @@
+{
+  "name": "tree-sitter-mfl",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MFL (Metaforge modelling language) grammar for tree-sitter",
+  "license": "MIT",
+  "scripts": {
+    "generate": "tree-sitter generate",
+    "test": "tree-sitter test"
+  },
+  "devDependencies": {
+    "tree-sitter-cli": "^0.25.10"
+  },
+  "tree-sitter": [{ "scope": "source.mfl", "file-types": ["mfl"], "highlights": "queries/highlights.scm" }]
+}
