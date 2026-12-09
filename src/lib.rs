@@ -307,6 +307,32 @@ export!(MflParser);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn compliance_process(source: &str) -> String {
+        MflParser::process(source.to_string(), "mfl".to_string(), String::new())
+    }
+
+    fn compliance_detect(filename: &str, content: &str) -> String {
+        MflParser::detect_language(filename.to_string(), content.to_string())
+    }
+
+    intentumdiff_plugin_sdk::plugin_compliance_tests! {
+        process: compliance_process,
+        detect_fn: compliance_detect,
+        detect_cases: [
+            ("model.mfl", "", "mfl"),
+            ("example.mfl", "", "mfl"),
+            ("notes.unrecognised-extension", "", ""),
+        ],
+        grammar_id: "mfl",
+        language_ids: ["mfl"],
+        samples: [
+            &MflParser::example("mfl".to_string()).old,
+            &MflParser::example("mfl".to_string()).new,
+        ],
+        exported_grammar_id: MflParser::grammar_id,
+        exported_language_ids: MflParser::language_ids,
+    }
     use intentumdiff_plugin_sdk::testing as t;
 
     fn find<'a>(node: &'a serde_json::Value, label: &str) -> Option<&'a serde_json::Value> {
