@@ -1,0 +1,14 @@
+version = "1.0"
+
+// A conceptual model: business concepts and how they relate.
+domain "Sales" {
+  description = "Selling to organisations"
+  entity "Customer" { tier = conceptual  description = "Someone who buys from us" }
+  entity "Order" { tier = conceptual }
+}
+
+relationship "customer_places_order" {
+  from = entity.Customer
+  to = entity.Order
+  cardinality = "1:N"
+}

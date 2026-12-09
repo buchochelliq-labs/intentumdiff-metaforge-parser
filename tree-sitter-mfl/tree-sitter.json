@@ -1,0 +1,17 @@
+{
+  "grammars": [
+    {
+      "name": "mfl",
+      "camelcase": "Mfl",
+      "scope": "source.mfl",
+      "path": ".",
+      "file-types": ["mfl"]
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "MIT",
+    "description": "MFL (Metaforge modelling language) grammar for tree-sitter",
+    "links": { "repository": "https://github.com/buchochelliq-labs/metaforge" }
+  }
+}

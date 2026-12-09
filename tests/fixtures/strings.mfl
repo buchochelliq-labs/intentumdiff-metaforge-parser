@@ -1,0 +1,9 @@
+version = "1.0"
+
+entity "Escapes" {
+  description = "Quotes \"inside\", a backslash \\ and a tab\t"
+  note = "Unicode é"
+  empty = ""
+  list = []
+  nested = [["a", "b"], [1, 2], entity.Escapes]
+}
